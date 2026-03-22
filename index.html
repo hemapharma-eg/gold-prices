@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TooLabX | Real-Time Gold & Silver Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary-gold: #fbbf24; --secondary-gold: #d97706; --silver: #94a3b8; --silver-dark: #475569; }
+        body { font-family: 'Inter', 'Cairo', sans-serif; background-color: #f8fafc; color: #1e293b; }
+        .gold-card { background: linear-gradient(135deg, var(--primary-gold) 0%, var(--secondary-gold) 100%); }
+        .silver-card { background: linear-gradient(135deg, var(--silver) 0%, var(--silver-dark) 100%); }
+        .ounce-card { background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); border: 1px solid #334155; }
+        .setup-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(8px); z-index: 1000; display: none; align-items: center; justify-content: center; padding: 20px; }
+        .setup-overlay.active { display: flex; }
+        .maintenance-overlay { position: fixed; inset: 0; background: #f8fafc; z-index: 2000; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        .maintenance-overlay.active { display: flex; }
+        [dir="rtl"] { font-family: 'Cairo', sans-serif; }
+        @keyframes pulse-soft { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+        .updating { animation: pulse-soft 1s infinite; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="maintenanceScreen" class="maintenance-overlay">
+        <div class="max-w-md p-8">
+            <svg class="w-24 h-24 text-amber-500 mx-auto mb-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            <h1 class="text-3xl font-black text-gray-900 mb-2">System Maintenance</h1>
+            <p class="text-gray-500 mb-6">Our live market feed is currently unavailable. We are performing necessary updates to ensure data accuracy. Please check back shortly.</p>
+            <button onclick="location.reload()" class="px-6 py-3 bg-gray-900 text-white rounded-xl font-bold hover:bg-gray-800 transition">Retry Connection</button>
+        </div>
+    </div>
+
+    <div id="setupOverlay" class="setup-overlay">
+        <div class="bg-white rounded-3xl p-8 max-w-lg w-full shadow-2xl">
+            <h2 class="text-2xl font-extrabold text-gray-900 mb-6 text-center" id="setupTitle">Customize Your Experience</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-1">Language</label>
+                    <select id="langSelect" class="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500">
+                        <option value="en">English</option>
+                        <option value="ar">العربية (Arabic)</option>
+                        <option value="fr">Français (French)</option>
+                        <option value="es">Español (Spanish)</option>
+                        <option value="hi">हिन्दी (Hindi)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-1">Country</label>
+                    <select id="countrySelect" class="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500">
+                        <option value="" disabled selected>Select Country</option>
+                    </select>
+                </div>
+                <div class="flex gap-3 pt-4">
+                    <button id="cancelSetupBtn" onclick="hideSetup()" class="hidden flex-1 py-4 bg-gray-100 hover:bg-gray-200 text-gray-600 font-bold rounded-2xl transition">Cancel</button>
+                    <button onclick="saveSettings()" class="flex-[2] py-4 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-2xl shadow-lg transition transform active:scale-95">Save & Continue</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto">
+        <header class="text-center mb-10">
+            <div class="flex justify-between items-center mb-6">
+                <div class="text-left"><span class="text-amber-600 font-bold text-sm tracking-widest uppercase">ToolabX Finance</span></div>
+                <button onclick="showSetup(true)" class="text-xs font-bold text-gray-500 hover:text-amber-600 border px-4 py-2 rounded-full bg-white transition shadow-sm flex items-center gap-2"><span>⚙️</span> <span id="btnSettings">Settings</span></button>
+            </div>
+            <h1 id="appTitle" class="text-4xl md:text-6xl font-black text-gray-900 mb-4 tracking-tight">Gold & Silver Tracker</h1>
+            <p id="appSubtitle" class="text-gray-500 text-lg max-w-2xl mx-auto italic">Reliable, real-time market data for smart investors.</p>
+            <div class="flex flex-col items-center gap-2 mt-6">
+                <div id="lastUpdate" class="px-6 py-2 bg-white text-gray-800 rounded-full text-xs font-bold shadow-sm border border-gray-200 uppercase tracking-widest">Initializing...</div>
+                <div id="marketStatus" class="text-[10px] text-gray-400 uppercase tracking-tighter">Market hours: Sun 6PM - Fri 5PM EST</div>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-12">
+            <div class="gold-card p-6 rounded-3xl shadow-xl text-white transform hover:-translate-y-1 transition duration-300">
+                <div class="flex justify-between items-start"><span id="labelG24" class="text-xs font-bold uppercase tracking-wider opacity-90">Gold 24K</span><span class="bg-white/20 px-2 py-1 rounded text-[10px] font-bold">LIVE</span></div>
+                <div class="mt-6"><div class="flex items-baseline gap-1"><span id="g24Price" class="text-3xl font-bold">0.00</span><span class="currency-label text-sm font-bold opacity-80">USD</span></div><p class="text-[10px] uppercase tracking-widest opacity-80 mt-1 unit-gram">Per Gram</p></div>
+            </div>
+            <div class="gold-card p-6 rounded-3xl shadow-xl text-white transform hover:-translate-y-1 transition duration-300" style="filter: brightness(0.95);">
+                <div class="flex justify-between items-start"><span id="labelG21" class="text-xs font-bold uppercase tracking-wider opacity-90">Gold 21K</span><span class="bg-white/20 px-2 py-1 rounded text-[10px] font-bold">LIVE</span></div>
+                <div class="mt-6"><div class="flex items-baseline gap-1"><span id="g21Price" class="text-3xl font-bold">0.00</span><span class="currency-label text-sm font-bold opacity-80">USD</span></div><p class="text-[10px] uppercase tracking-widest opacity-80 mt-1 unit-gram">Per Gram</p></div>
+            </div>
+            <div class="gold-card p-6 rounded-3xl shadow-xl text-white transform hover:-translate-y-1 transition duration-300" style="filter: brightness(0.9);">
+                <div class="flex justify-between items-start"><span id="labelG18" class="text-xs font-bold uppercase tracking-wider opacity-90">Gold 18K</span><span class="bg-white/20 px-2 py-1 rounded text-[10px] font-bold">LIVE</span></div>
+                <div class="mt-6"><div class="flex items-baseline gap-1"><span id="g18Price" class="text-3xl font-bold">0.00</span><span class="currency-label text-sm font-bold opacity-80">USD</span></div><p class="text-[10px] uppercase tracking-widest opacity-80 mt-1 unit-gram">Per Gram</p></div>
+            </div>
+            <div class="ounce-card p-6 rounded-3xl shadow-xl text-white transform hover:-translate-y-1 transition duration-300">
+                <div class="flex justify-between items-start"><span id="labelOunce" class="text-xs font-bold uppercase tracking-wider opacity-90 text-amber-400">Gold Ounce (XAU)</span><span class="bg-white/10 px-2 py-1 rounded text-[10px] font-bold text-amber-400">SPOT</span></div>
+                <div class="mt-6"><div class="flex items-baseline gap-1"><span id="ozPrice" class="text-3xl font-bold">0.00</span><span class="currency-label text-sm font-bold opacity-80 text-gray-400">USD</span></div><p class="text-[10px] uppercase tracking-widest opacity-60 mt-1 text-gray-400 unit-ounce">Per Ounce</p></div>
+            </div>
+            <div class="silver-card p-6 rounded-3xl shadow-xl text-white transform hover:-translate-y-1 transition duration-300">
+                <div class="flex justify-between items-start"><span id="labelSilver" class="text-xs font-bold uppercase tracking-wider opacity-90">Silver 999</span><span class="bg-white/20 px-2 py-1 rounded text-[10px] font-bold">LIVE</span></div>
+                <div class="mt-6"><div class="flex items-baseline gap-1"><span id="sPrice" class="text-3xl font-bold">0.00</span><span class="currency-label text-sm font-bold opacity-80">USD</span></div><p class="text-[10px] uppercase tracking-widest opacity-80 mt-1 unit-gram">Per Gram</p></div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-16">
+            <div class="lg:col-span-2 bg-white p-8 md:p-10 rounded-[2.5rem] shadow-sm border border-gray-100">
+                <div class="flex items-center gap-3 mb-8"><div class="p-3 bg-amber-50 rounded-2xl"><svg class="w-6 h-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg></div><h2 id="calcTitle" class="text-2xl font-bold text-gray-800">Jewelry Cost Calculator</h2></div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="space-y-6">
+                        <div><label id="labelType" class="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Metal Type</label><select id="calcType" class="w-full p-4 bg-gray-50 border border-gray-200 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500 font-semibold transition"><option value="24">Gold 24K</option><option value="21" selected>Gold 21K</option><option value="18">Gold 18K</option><option value="silver">Silver 999</option></select></div>
+                        <div><label id="labelWeight" class="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Weight (Grams)</label><input type="number" id="calcWeight" placeholder="0.00" class="w-full p-4 bg-gray-50 border border-gray-200 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500 font-bold transition"></div>
+                    </div>
+                    <div class="space-y-6">
+                        <div><label id="labelFee" class="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Workmanship / Gram</label><div class="relative"><input type="number" id="calcWorkmanship" placeholder="0.00" class="w-full p-4 bg-gray-50 border border-gray-200 rounded-2xl outline-none focus:ring-2 focus:ring-amber-500 font-bold transition"><span class="currency-label absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">USD</span></div></div>
+                        <div class="p-5 bg-blue-50 rounded-2xl border border-blue-100"><p class="text-[10px] font-bold text-blue-600 uppercase tracking-tighter mb-1">Tax Estimate</p><p class="text-xs text-blue-800 leading-tight">Our calculation includes a standard 5% tax/VAT estimation based on regional averages.</p></div>
+                    </div>
+                </div>
+            </div>
+            <div class="bg-slate-900 text-white p-10 rounded-[2.5rem] shadow-2xl flex flex-col justify-between relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-32 h-32 bg-amber-500/10 rounded-full -mr-16 -mt-16 blur-3xl"></div>
+                <div>
+                    <h3 id="summaryTitle" class="text-xl font-bold mb-10 text-amber-400 flex items-center gap-2"><span>📊</span> Summary</h3>
+                    <div class="space-y-5">
+                        <div class="flex justify-between items-center"><span id="labelNet" class="text-gray-400 text-sm">Net Value:</span><span id="resNet" class="font-bold">0.00</span></div>
+                        <div class="flex justify-between items-center"><span id="labelAdded" class="text-gray-400 text-sm">Fees & VAT:</span><span id="resWork" class="font-bold">0.00</span></div>
+                        <div class="h-px bg-white/10 my-4"></div>
+                        <div><p id="labelTotal" class="text-gray-400 text-xs font-bold uppercase tracking-widest mb-2">Total Amount Payable:</p><div class="flex items-baseline gap-2"><h2 id="resTotal" class="text-5xl font-black text-white tracking-tighter">0.00</h2><span class="currency-label text-sm font-bold text-amber-500">USD</span></div></div>
+                    </div>
+                </div>
+                <button onclick="shareResult()" class="mt-10 w-full py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-2xl transition-all flex items-center justify-center gap-3 shadow-lg hover:shadow-emerald-900/40"><svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.653a11.888 11.888 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>WhatsApp Share</button>
+            </div>
+        </div>
+        <section class="mt-20 border-t border-gray-100 pt-16 pb-20">
+            <footer class="text-center text-xs text-gray-400">
+                <p class="mb-2">© 2026 ToolabX.com - All Rights Reserved.</p>
+                <p class="max-w-lg mx-auto italic"><b>Disclaimer:</b> Prices reflect current global spot markets. Local retail store prices may vary based on jeweler premium and inventory. Always verify before trading.</p>
+            </footer>
+        </section>
+    </div>
+
+    <!-- The data-noptimize prevents WordPress from breaking or delaying the script -->
+    <script data-noptimize="1" data-no-optimize="1">
+        /* <![CDATA[ */
+        const translations = {
+            en: { settings: "Settings", title: "Gold & Silver Tracker", subtitle: "Real-time market data for smart investors.", setup: "Customize Your Experience", g24: "Gold 24K", g21: "Gold 21K", g18: "Gold 18K", ounce: "Gold Ounce (XAU)", silver: "Silver 999", calc: "Jewelry Cost Calculator", type: "Metal Type", weight: "Weight (Grams)", fee: "Workmanship / Gram", summary: "Summary", net: "Net Value:", extra: "Fees & VAT:", total: "Total Amount Payable:", share: "WhatsApp Share", update: "Syncing market data...", gram: "Per Gram", oz: "Per Ounce" },
+            ar: { settings: "الإعدادات", title: "متتبع الذهب والفضة", subtitle: "بيانات حية وموثوقة للمستثمر الذكي.", setup: "تخصيص تجربتك", g24: "ذهب عيار 24", g21: "ذهب عيار 21", g18: "ذهب عيار 18", ounce: "أونصة الذهب", silver: "فضة 999", calc: "حاسبة تكلفة المجوهرات", type: "نوع المعدن", weight: "الوزن (جرام)", fee: "المصنعية للجرام الواحد", summary: "ملخص الحساب", net: "السعر الصافي:", extra: "المصنعية والضرائب:", total: "المبلغ الإجمالي المطلوب:", share: "مشاركة عبر واتساب", update: "جاري تحديث الأسعار...", gram: "لكل جرام", oz: "للأونصة" },
+            fr: { settings: "Paramètres", title: "Suivi Or & Argent", subtitle: "Données en temps réel pour investisseurs.", setup: "Personnaliser", g24: "Or 24K", g21: "Or 21K", g18: "Or 18K", ounce: "Once d'Or", silver: "Argent 999", calc: "Calculatrice de Bijoux", type: "Type de Métal", weight: "Poids (G)", fee: "Frais de main d'œuvre / g", summary: "Résumé", net: "Valeur Nette:", extra: "Frais & TVA:", total: "Montant Total:", share: "Partager", update: "Mise à jour...", gram: "Par Gramme", oz: "Par Once" },
+            es: { settings: "Ajustes", title: "Rastreador Oro y Plata", subtitle: "Precios de mercado en tiempo real.", setup: "Personalizar", g24: "Oro 24K", g21: "Oro 21K", g18: "Oro 18K", ounce: "Onza de Oro", silver: "Plata 999", calc: "Calculadora de Joyas", type: "Tipo de Metal", weight: "Peso (Gramos)", fee: "Hechura por Gramo", summary: "Resumen", net: "Valor Neto:", extra: "Tasas y IVA:", total: "Total a Pagar:", share: "Compartir", update: "Actualizando...", gram: "Por Gramo", oz: "Por Onza" },
+            hi: { settings: "सेटिंग्स", title: "सोना और चाँदी ट्रैकर", subtitle: "स्मार्ट निवेशकों के लिए लाइव मार्केट डेटा।", setup: "अनुकूलित करें", g24: "सोना 24K", g21: "सोना 21K", g18: "सोना 18K", ounce: "सोने का औंस", silver: "चाँदी 999", calc: "ज्वैलरी कॉस्ट कैलकुलेटर", type: "धातु का प्रकार", weight: "वजन (ग्राम)", fee: "मजदूरी प्रति ग्राम", summary: "सारांश", net: "शुद्ध मूल्य:", extra: "शुल्क और वैट:", total: "कुल देय राशि:", share: "साझा करें", update: "कीमतें अपडेट हो रही हैं...", gram: "प्रति ग्राम", oz: "प्रति औंस" }
+        };
+        const countryCurrencyMap = {
+            "United States": "USD", "Algeria": "DZD", "Bahrain": "BHD", "Egypt": "EGP", "India": "INR",
+            "Iraq": "IQD", "Jordan": "JOD", "Kuwait": "KWD", "Lebanon": "LBP", "Libya": "LYD",
+            "Morocco": "MAD", "Oman": "OMR", "Palestine": "ILS", "Qatar": "QAR", "Saudi Arabia": "SAR",
+            "Sudan": "SDG", "Syria": "SYP", "Tunisia": "TND", "Turkey": "TRY", "United Arab Emirates": "AED"
+        };
+        let userSettings = { lang: 'en', country: 'United Arab Emirates' };
+        let marketData = { xau_usd: 0, xag_usd: 0, currency_rate: 1 };
+
+        function fetchWithTimeout(url, timeoutMs) {
+            if (!timeoutMs) timeoutMs = 8000;
+            var controller = new AbortController();
+            var timer = setTimeout(function() { controller.abort(); }, timeoutMs);
+            return fetch(url, { signal: controller.signal }).finally(function() { clearTimeout(timer); });
+        }
+
+        function initApp() {
+            populateCountries();
+            var saved = null;
+            try { 
+                saved = localStorage.getItem('toolabx_settings'); 
+            } catch (e) {
+                console.warn("Local storage denied.");
+            }
+
+            // WP Safety: Fix JSON parsing if LocalStorage is corrupted by another WP plugin
+            if (saved) { 
+                try {
+                    userSettings = JSON.parse(saved); 
+                } catch(e) {
+                    localStorage.removeItem('toolabx_settings');
+                    saved = null;
+                }
+            } 
+            
+            if (!saved) { 
+                showSetup(false); 
+            }
+            
+            applySettings();
+            fetchMarketData();
+            setInterval(fetchMarketData, 60000);
+        }
+        function populateCountries() {
+            var select = document.getElementById('countrySelect');
+            Object.keys(countryCurrencyMap).sort().forEach(function(c) {
+                var opt = document.createElement('option');
+                opt.value = c; opt.innerText = c;
+                select.appendChild(opt);
+            });
+        }
+        async function fetchMarketData() {
+            var statusLabel = document.getElementById('lastUpdate');
+            statusLabel.classList.add('updating');
+            try {
+                var xau = null, xag = null, rates = null;
+                try {
+                    var res = await fetchWithTimeout('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json');
+                    if (res.ok) { var data = await res.json(); if (data.usd && data.usd.xau) { xau = 1 / data.usd.xau; xag = 1 / data.usd.xag; rates = data.usd; } }
+                } catch(e) { console.log("Primary API failed"); }
+                if (!xau) {
+                    try {
+                        var resBackup = await fetchWithTimeout('https://latest.currency-api.pages.dev/v1/currencies/usd.json');
+                        if (resBackup.ok) { var data = await resBackup.json(); if (data.usd && data.usd.xau) { xau = 1 / data.usd.xau; xag = 1 / data.usd.xag; rates = data.usd; } }
+                    } catch(e) { console.log("Secondary API failed"); }
+                }
+                if (!xau) {
+                    try {
+                        var resGold = await fetchWithTimeout('https://data-asg.goldprice.org/dbXRates/USD?_=' + new Date().getTime());
+                        if (resGold.ok) { var data = await resGold.json(); if (data.items && data.items.length > 0) { xau = data.items[0].xauPrice; xag = data.items[0].xagPrice; } }
+                    } catch(e) { console.log("Tertiary API failed"); }
+                }
+                if (!xau || xau < 1) { showMaintenance(); return; } else { hideMaintenance(); }
+                marketData.xau_usd = xau;
+                if (xag) marketData.xag_usd = xag;
+                var targetCurrency = countryCurrencyMap[userSettings.country] || "USD";
+                if (rates && rates[targetCurrency.toLowerCase()]) { marketData.currency_rate = rates[targetCurrency.toLowerCase()]; }
+                else {
+                    try { var exchRes = await fetchWithTimeout('https://open.er-api.com/v6/latest/USD'); if (exchRes.ok) { var exchData = await exchRes.json(); marketData.currency_rate = exchData.rates[targetCurrency] || 1; } }
+                    catch(e) { console.warn("Currency fetch failed"); }
+                }
+                updateUI();
+                statusLabel.classList.remove('updating');
+                var timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                statusLabel.innerText = "Sync: " + timeStr + " (" + targetCurrency + ")";
+            } catch (err) { console.error("fetch error"); showMaintenance(); }
+        }
+        function showMaintenance() { document.getElementById('maintenanceScreen').classList.add('active'); }
+        function hideMaintenance() { document.getElementById('maintenanceScreen').classList.remove('active'); }
+        function showSetup(isOptional) {
+            var overlay = document.getElementById('setupOverlay');
+            var cancelBtn = document.getElementById('cancelSetupBtn');
+            document.getElementById('langSelect').value = userSettings.lang;
+            if (userSettings.country) document.getElementById('countrySelect').value = userSettings.country;
+            if (isOptional) cancelBtn.classList.remove('hidden');
+            overlay.classList.add('active');
+        }
+        function hideSetup() { document.getElementById('setupOverlay').classList.remove('active'); }
+        function saveSettings() {
+            var lang = document.getElementById('langSelect').value;
+            var country = document.getElementById('countrySelect').value;
+            if (!lang || !country) return;
+            userSettings = { lang: lang, country: country };
+            try { localStorage.setItem('toolabx_settings', JSON.stringify(userSettings)); } catch (e) { console.warn("Cannot save"); }
+            hideSetup(); applySettings(); fetchMarketData();
+        }
+        function applySettings() {
+            var t = translations[userSettings.lang] || translations.en;
+            document.documentElement.lang = userSettings.lang;
+            document.documentElement.dir = ['ar'].includes(userSettings.lang) ? 'rtl' : 'ltr';
+            document.getElementById('appTitle').innerText = t.title;
+            document.getElementById('appSubtitle').innerText = t.subtitle;
+            document.getElementById('setupTitle').innerText = t.setup;
+            document.getElementById('labelG24').innerText = t.g24;
+            document.getElementById('labelG21').innerText = t.g21;
+            document.getElementById('labelG18').innerText = t.g18;
+            document.getElementById('labelOunce').innerText = t.ounce;
+            document.getElementById('labelSilver').innerText = t.silver;
+            document.querySelectorAll('.unit-gram').forEach(function(el) { el.innerText = t.gram; });
+            document.querySelectorAll('.unit-ounce').forEach(function(el) { el.innerText = t.oz; });
+            document.getElementById('calcTitle').innerText = t.calc;
+            document.getElementById('labelType').innerText = t.type;
+            document.getElementById('labelWeight').innerText = t.weight;
+            document.getElementById('labelFee').innerText = t.fee;
+            document.getElementById('summaryTitle').innerText = t.summary;
+            document.getElementById('labelNet').innerText = t.net;
+            document.getElementById('labelAdded').innerText = t.extra;
+            document.getElementById('labelTotal').innerText = t.total;
+            document.getElementById('btnSettings').innerText = t.settings;
+            document.querySelectorAll('.currency-label').forEach(function(el) { el.innerText = countryCurrencyMap[userSettings.country]; });
+            updateUI();
+        }
+        function updateUI() {
+            if (marketData.xau_usd === 0) return;
+            var multi = marketData.currency_rate;
+            var spotGram24 = (marketData.xau_usd / 31.1035) * multi;
+            var spotGram21 = spotGram24 * 0.875;
+            var spotGram18 = spotGram24 * 0.750;
+            var spotOunce = marketData.xau_usd * multi;
+            var spotGramSilver = (marketData.xag_usd / 31.1035) * multi;
+            var fmt = function(val) { return val.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); };
+            document.getElementById('g24Price').innerText = fmt(spotGram24);
+            document.getElementById('g21Price').innerText = fmt(spotGram21);
+            document.getElementById('g18Price').innerText = fmt(spotGram18);
+            document.getElementById('ozPrice').innerText = fmt(spotOunce);
+            document.getElementById('sPrice').innerText = fmt(spotGramSilver);
+            calculate();
+        }
+        function calculate() {
+            var type = document.getElementById('calcType').value;
+            var weight = parseFloat(document.getElementById('calcWeight').value) || 0;
+            var workmanship = parseFloat(document.getElementById('calcWorkmanship').value) || 0;
+            var multi = marketData.currency_rate;
+            var gram24 = (marketData.xau_usd / 31.1035) * multi;
+            var ppg = gram24;
+            if (type == "21") ppg = gram24 * 0.875;
+            if (type == "18") ppg = gram24 * 0.75;
+            if (type == "silver") ppg = (marketData.xag_usd / 31.1035) * multi;
+            var netValue = ppg * weight;
+            var laborCost = workmanship * weight;
+            var taxEstimate = (netValue + laborCost) * 0.05;
+            var extra = laborCost + taxEstimate;
+            var total = netValue + extra;
+            document.getElementById('resNet').innerText = netValue.toLocaleString(undefined, {minimumFractionDigits: 2});
+            document.getElementById('resWork').innerText = extra.toLocaleString(undefined, {minimumFractionDigits: 2});
+            document.getElementById('resTotal').innerText = total.toLocaleString(undefined, {minimumFractionDigits: 2});
+        }
+        ['calcWeight', 'calcWorkmanship', 'calcType'].forEach(function(id) {
+            document.getElementById(id).addEventListener('input', calculate);
+        });
+        function shareResult() {
+            var t = translations[userSettings.lang] || translations.en;
+            var total = document.getElementById('resTotal').innerText;
+            var currency = countryCurrencyMap[userSettings.country];
+            var msg = encodeURIComponent('*' + t.title + '*\n' + t.total + ' ' + total + ' ' + currency + '\nCalculated on ToolabX.com');
+            try { window.open('https://wa.me/?text=' + msg, '_blank'); } catch(e) { window.location.href = 'https://wa.me/?text=' + msg; }
+        }
+        function startWhenReady() {
+            if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', initApp); } else { initApp(); }
+        }
+        startWhenReady();
+        /* ]]> */
+    </script>
+</body>
+</html>
